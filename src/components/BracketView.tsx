@@ -13,7 +13,9 @@ import { headlineSide, setsDetail } from "@/lib/score";
  * 縦の位置は「勝ち上がると1つ上のラウンドの中央に合流する」形で自動的に揃う。
  */
 
-const ROW_HEIGHT = 92;
+// 入力ボタン・結果詳細があるカードも枠内に収め、接続線の中央と一致させる。
+const ROW_HEIGHT = 180;
+const HEADER_HEIGHT = 24;
 
 function MatchCard({
   match,
@@ -126,19 +128,19 @@ export function BracketView({
   return (
     <div className="space-y-4">
       <div className="scroll-x rounded-2xl bg-white/60 p-2">
-        <div className="flex min-w-max" style={{ height }}>
+        <div className="flex min-w-max" style={{ height: height + HEADER_HEIGHT }}>
           {rounds.map((column, ci) => {
             const isLast = ci === rounds.length - 1;
             return (
               <div key={column.round} className="flex w-[180px] flex-col sm:w-[210px]">
-                <div className="pb-1 text-center text-[11px] font-black text-court-700">
+                <div className="h-6 shrink-0 text-center text-[11px] font-black text-court-700">
                   {bracketRoundName(column.round, lastRound, false)}
                 </div>
-                <div className="flex flex-1 flex-col">
+                <div className="flex min-h-0 flex-1 flex-col">
                   {column.matches.map((m, mi) => (
                     <div
                       key={m ? m.id : `empty-${column.round}-${mi}`}
-                      className={`relative flex flex-1 items-center ${ci > 0 ? "pl-3" : ""} ${
+                      className={`relative flex min-h-0 flex-1 items-center ${ci > 0 ? "pl-3" : ""} ${
                         isLast ? "" : "pr-3"
                       }`}
                     >

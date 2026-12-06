@@ -1,19 +1,20 @@
 "use client";
 
 import { Suspense, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 
 function LoginForm() {
-  const router = useRouter();
   const params = useSearchParams();
-  const next = params.get("next") || "/admin";
+  const requestedNext = params.get("next") || "/admin";
+  const next = /^\/admin(?:\/|$)/.test(requestedNext) && !requestedNext.includes('\\') ? requestedNext : '/admin';
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     setLoading(true);
     setError(null);
     try {
@@ -24,11 +25,10 @@ function LoginForm() {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json?.error ?? "ログインできませんでした。");
-      router.push(next);
-      router.refresh();
+      // 認証前にprefetchされたリダイレクトを再利用せず、新しいCookieで取得する。
+      window.location.replace(next);
     } catch (e) {
       setError(e instanceof Error ? e.message : "ログインできませんでした。");
-    } finally {
       setLoading(false);
     }
   };
