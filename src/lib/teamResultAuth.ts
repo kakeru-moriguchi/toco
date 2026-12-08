@@ -3,7 +3,7 @@ import { supabaseAdmin } from "./supabase";
 
 export function validateTeamPin(pin: string): string {
   const normalized = pin.trim();
-  if (!/^\d{6,12}$/.test(normalized)) throw new Error("チームPINは6〜12桁の数字で設定してください。");
+  if (!/^\d{4,6}$/.test(normalized)) throw new Error("チームPINは4〜6桁の数字で設定してください。");
   return normalized;
 }
 
@@ -14,7 +14,9 @@ export function hashTeamPin(pin: string): string {
 }
 
 export async function verifyTeamPin(teamId: string, pin: string): Promise<void> {
-  const normalized = validateTeamPin(pin);
+  // 既存の7〜12桁のハッシュも再設定なしで照合できるよう認証時だけ許容する。
+  const normalized = pin.trim();
+  if (!/^\d{4,12}$/.test(normalized)) throw new Error('チームPINは4〜6桁の数字で入力してください。従来の7〜12桁のPINもそのまま使えます。');
   const { data, error } = await supabaseAdmin()
     .from("team_result_credentials")
     .select("pin_hash")

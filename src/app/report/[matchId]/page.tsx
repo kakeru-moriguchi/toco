@@ -314,7 +314,7 @@ export default function ReportMatchPage({ params }: { params: Promise<{ matchId:
 
           <label className="block text-sm font-black text-court-800">
             {pendingLoserName}のチームPIN
-            <input className="field mt-1" type="password" inputMode="numeric" value={teamPin} onChange={(event) => setTeamPin(event.target.value.replace(/\D/g, "").slice(0, 12))} placeholder="6〜12桁" />
+            <input className="field mt-1" type="password" inputMode="numeric" value={teamPin} onChange={(event) => setTeamPin(event.target.value.replace(/\D/g, "").slice(0, 12))} placeholder="4〜6桁（従来のPINも利用可）" />
           </label>
 
           <div className="grid gap-2">
@@ -323,7 +323,7 @@ export default function ReportMatchPage({ params }: { params: Promise<{ matchId:
               onClick={() => {
                 if (confirm(`${pendingLoserName}の代表者として、この結果を承認します。よろしいですか？`)) approve();
               }}
-              disabled={submitting || teamPin.length < 6}
+              disabled={submitting || teamPin.length < 4}
             >
               {submitting ? "承認中…" : `${pendingLoserName}として承認する`}
             </button>
@@ -331,7 +331,7 @@ export default function ReportMatchPage({ params }: { params: Promise<{ matchId:
               修正してほしい内容
               <textarea className="field mt-1 min-h-20 py-2" value={rejectionReason} onChange={(event) => setRejectionReason(event.target.value)} placeholder="例：第2ゲームは 11-8 です" />
             </label>
-            <button className="btn-danger" onClick={reject} disabled={submitting || teamPin.length < 6 || !rejectionReason.trim()}>
+            <button className="btn-danger" onClick={reject} disabled={submitting || teamPin.length < 4 || !rejectionReason.trim()}>
               修正を依頼する
             </button>
             <button className="btn-ghost" onClick={() => setEditingPending(true)} disabled={submitting}>
@@ -413,11 +413,11 @@ export default function ReportMatchPage({ params }: { params: Promise<{ matchId:
 
           <label className="block text-sm font-black text-court-800">
             勝利チーム「{winnerName}」のチームPIN
-            <input className="field mt-1" type="password" inputMode="numeric" value={teamPin} onChange={(event) => setTeamPin(event.target.value.replace(/\D/g, "").slice(0, 12))} placeholder="6〜12桁" />
+            <input className="field mt-1" type="password" inputMode="numeric" value={teamPin} onChange={(event) => setTeamPin(event.target.value.replace(/\D/g, "").slice(0, 12))} placeholder="4〜6桁（従来のPINも利用可）" />
           </label>
 
           <div className="grid gap-2">
-            <button className="btn-accent" onClick={submit} disabled={submitting || teamPin.length < 6}>
+            <button className="btn-accent" onClick={submit} disabled={submitting || teamPin.length < 4}>
               {submitting ? "送信中…" : "勝者側として承認待ちへ送信する"}
             </button>
             <button className="btn-ghost" onClick={() => setStep("input")} disabled={submitting}>
