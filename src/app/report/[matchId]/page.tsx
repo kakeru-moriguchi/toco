@@ -312,7 +312,7 @@ export default function ReportMatchPage({ params }: { params: Promise<{ matchId:
 
           {submitError && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm font-bold text-red-700">{submitError}</p>}
 
-          <label className="text-sm font-black text-court-800">
+          <label className="block text-sm font-black text-court-800">
             {pendingLoserName}のチームPIN
             <input className="field mt-1" type="password" inputMode="numeric" value={teamPin} onChange={(event) => setTeamPin(event.target.value.replace(/\D/g, "").slice(0, 12))} placeholder="6〜12桁" />
           </label>
