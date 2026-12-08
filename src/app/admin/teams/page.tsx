@@ -62,7 +62,7 @@ export default function AdminTeamsPage() {
           <section className="card space-y-2 p-4">
             <h2 className="text-sm font-black text-court-800">結果入力PINの準備</h2>
             <p className="text-sm">{configuredPinIds === null ? 'PIN設定状況を取得中です。' : `${state.teams.length}チーム中 ${state.teams.filter((team) => configuredPinIds.includes(team.id)).length}チーム設定済み`}</p>
-            <p className="text-xs text-ink-600">各チームに異なる6〜12桁のPINを設定し、そのチームの代表者だけへ伝えてください。PINは再表示できません。設定済みPINを変えるときは代表者へ再連絡してください。</p>
+            <p className="text-xs text-ink-600">新しく設定するPINは4〜6桁の数字です。設定済みのPINはそのまま使えます。各チームに異なるPINを設定し、代表者だけへ伝えてください。PINは再表示できません。変更した場合は代表者へ再連絡してください。</p>
           </section>
           <section className="card space-y-3 p-4">
             <h2 className="text-sm font-black text-court-800">まとめて登録</h2>
@@ -222,14 +222,15 @@ export default function AdminTeamsPage() {
                             className="field w-36"
                             inputMode="numeric"
                             type="password"
-                            placeholder="結果入力PIN"
+                            placeholder="PIN（4〜6桁）"
+                            maxLength={6}
                             value={pins[team.id] ?? ""}
-                            onChange={(event) => setPins((current) => ({ ...current, [team.id]: event.target.value.replace(/\D/g, "").slice(0, 12) }))}
+                            onChange={(event) => setPins((current) => ({ ...current, [team.id]: event.target.value.replace(/\D/g, "").slice(0, 6) }))}
                             aria-label={`${team.name}の結果入力PIN`}
                           />
                           <button
                             className="btn-ghost btn-sm"
-                            disabled={busy || !/^\d{6,12}$/.test(pins[team.id] ?? "")}
+                            disabled={busy || !/^\d{4,6}$/.test(pins[team.id] ?? "")}
                             onClick={async () => {
                               if (await call({ action: "set_result_pin", id: team.id, pin: pins[team.id] }, "結果入力PINを設定しました")) {
                                 setPins((current) => ({ ...current, [team.id]: "" }));

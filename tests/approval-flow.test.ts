@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { scryptSync } from 'node:crypto';
 import { createServer } from 'node:http';
 import test from 'node:test';
 
@@ -39,22 +40,35 @@ test('winner submission, loser rejection, resubmission and concurrent approval p
   process.env.NEXT_PUBLIC_SUPABASE_URL = `http://127.0.0.1:${address.port}`;
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'local-test-only';
   try {
-    const { hashTeamPin } = await import('../src/lib/teamResultAuth');
+    const { hashTeamPin, validateTeamPin, verifyTeamPin } = await import('../src/lib/teamResultAuth');
     const { submitResultForApproval, rejectPendingResult, approvePendingResult } = await import('../src/lib/data');
-    tables.team_result_credentials.push({ team_id: 'a', pin_hash: hashTeamPin('138625') }, { team_id: 'b', pin_hash: hashTeamPin('741963') });
-    const input = { matchId: 'm', teamId: 'a', pin: '138625', sets: [{ a: 11, b: 5 }] };
+    for (const pin of ['0012', '00123', '001234']) assert.equal(validateTeamPin(pin), pin);
+    for (const pin of ['123', '1234567', '12a4', '１２３４']) assert.throws(() => hashTeamPin(pin), /4〜6桁/);
+    // 旧仕様と同じハッシュを用意し、再設定・更新なしで既存PINを照合できることを確認する。
+    for (const pin of ['138625', '1234567', '123456789012']) {
+      const salt = `legacy-test-${pin.length}`;
+      const credential = { team_id: `legacy-${pin.length}`, pin_hash: `${salt}:${scryptSync(pin, salt, 32).toString('hex')}` };
+      tables.team_result_credentials.push(credential);
+      await verifyTeamPin(credential.team_id, pin);
+      await assert.rejects(verifyTeamPin(credential.team_id, pin.slice(0, -1)), /PINが違い/);
+      assert.equal(credential.pin_hash, `${salt}:${scryptSync(pin, salt, 32).toString('hex')}`);
+    }
+    await assert.rejects(verifyTeamPin('a', '123'), /4〜6桁/);
+    await assert.rejects(verifyTeamPin('a', '1234567890123'), /4〜6桁/);
+    tables.team_result_credentials.push({ team_id: 'a', pin_hash: hashTeamPin('0123') }, { team_id: 'b', pin_hash: hashTeamPin('04567') });
+    const input = { matchId: 'm', teamId: 'a', pin: '0123', sets: [{ a: 11, b: 5 }] };
     await assert.rejects(submitResultForApproval({ ...input, teamId: 'third-party' }), /勝利チーム/);
     await assert.rejects(submitResultForApproval({ ...input, pin: '000000' }), /PINが違い/);
     await submitResultForApproval(input);
     assert.equal(tables.matches[0].score_a, null);
     assert.equal(tables.matches[0].approval_status, 'pending');
-    await assert.rejects(approvePendingResult('m', 'a', '138625'), /敗戦チーム/);
-    await assert.rejects(rejectPendingResult('m', 'third-party', '741963', '訂正'), /敗戦チーム/);
-    await rejectPendingResult('m', 'b', '741963', '相手の点数は7点です');
+    await assert.rejects(approvePendingResult('m', 'a', '0123'), /敗戦チーム/);
+    await assert.rejects(rejectPendingResult('m', 'third-party', '04567', '訂正'), /敗戦チーム/);
+    await rejectPendingResult('m', 'b', '04567', '相手の点数は7点です');
     assert.equal(tables.matches[0].approval_status, 'rejected');
     assert.equal(tables.matches[0].score_a, null);
     await submitResultForApproval({ ...input, sets: [{ a: 11, b: 7 }] });
-    const approvals = await Promise.allSettled([approvePendingResult('m', 'b', '741963'), approvePendingResult('m', 'b', '741963')]);
+    const approvals = await Promise.allSettled([approvePendingResult('m', 'b', '04567'), approvePendingResult('m', 'b', '04567')]);
     assert.equal(approvals.filter((r) => r.status === 'fulfilled').length, 1);
     assert.equal(tables.matches[0].score_b, 7);
     assert.equal(tables.matches[0].status, 'done');
