@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTournamentState } from "@/lib/useTournamentState";
 import { matchGroupName, sideName } from "@/lib/view";
-import { matchSets, maxSets, playsAllGames, setsWon, totalPoints, validateSets } from "@/lib/score";
+import { matchSets, maxSets, playsAllGames, setsWon, totalPoints, validatePendingSets, validateSets } from "@/lib/score";
 import { EmptyBlock, ErrorBlock, LoadingBlock, PageShell } from "@/components/ui";
 import type { SetScore } from "@/lib/types";
 import { divisionGameLabels } from "@/lib/divisionFormat";
@@ -76,7 +76,7 @@ export default function ReportMatchPage({ params }: { params: Promise<{ matchId:
   );
   const setsToWin = Math.max(1, state?.tournament.sets_to_win ?? 1);
   const limit = maxSets(setsToWin);
-  const fixedGames = playsAllGames(setsToWin);
+  const fixedGames = playsAllGames(setsToWin, match?.stage);
 
   // すでに結果がある場合は、その値を初期表示にする（修正しやすくするため）
   useEffect(() => {
@@ -105,7 +105,7 @@ export default function ReportMatchPage({ params }: { params: Promise<{ matchId:
         .map((s) => ({ a: Number(s.a || 0), b: Number(s.b || 0) })),
     [inputs]
   );
-  const check = useMemo(() => validateSets(sets, setsToWin), [sets, setsToWin]);
+  const check = useMemo(() => validateSets(sets, setsToWin, match?.stage), [sets, setsToWin, match?.stage]);
   const enteredSetsWon = useMemo(() => setsWon(sets), [sets]);
   const setCountComplete = setCount.a !== "" && setCount.b !== "";
   const setCountMatches =
@@ -211,12 +211,12 @@ export default function ReportMatchPage({ params }: { params: Promise<{ matchId:
     );
   }
 
-  const gameLabels = divisionGameLabels(state.division);
+  const gameLabels = fixedGames ? divisionGameLabels(state.division) : [];
   const setLabel = (i: number) => (setsToWin === 1 ? "スコア" : gameLabels[i] || `第${i + 1}${fixedGames ? "ゲーム" : "セット"}`);
   const detailText = sets.map((s) => `${s.a}-${s.b}`).join(" / ");
   const winnerName = check.winner === "a" ? teamA : teamB;
   const pendingSets = match.pending_sets ?? [];
-  const pendingCheck = validateSets(pendingSets, setsToWin);
+  const pendingCheck = validatePendingSets(pendingSets, setsToWin, match.stage);
   const pendingDetailText = pendingSets.map((s) => `${s.a}-${s.b}`).join(" / ");
   const pendingWinnerName = match.pending_winner_team_id === match.team_a_id ? teamA : teamB;
   const pendingLoserName = match.pending_winner_team_id === match.team_a_id ? teamB : teamA;
@@ -550,6 +550,7 @@ export default function ReportMatchPage({ params }: { params: Promise<{ matchId:
         ) : setsToWin > 1 ? (
           <p className="rounded-xl bg-court-50 px-3 py-2 text-xs leading-relaxed text-ink-700">
             {setsToWin}セット先取です。決着したら残りのセットは<strong>空欄のまま</strong>で送信してください。
+            {setsToWin === 2 && "2-0の場合、第3セットの入力は不要です。"}
             {check.setsWon.a + check.setsWon.b > 0 && (
               <span className="mt-1 block font-bold text-court-800">
                 現在 {check.setsWon.a} - {check.setsWon.b}

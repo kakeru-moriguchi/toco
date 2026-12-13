@@ -3,7 +3,7 @@ import { assignSchedule, formatTime, parseTime, qualifyingPairs, roundRobin, sch
 import { consolationCandidates, planConsolationPairs } from './consolation';
 import { planBracketsFromLeagues, resolveBracketProgress, type PlannedTier } from "./bracket";
 import { normalizeTiers } from "./tiers";
-import { normalizeSets, validateSets } from "./score";
+import { normalizeSets, validatePendingSets, validateSets } from "./score";
 import type { Division, League, Match, SetScore, Team, Tournament, TournamentState } from "./types";
 import { divisionCourts, divisionFinalsMinutes, divisionFinalsStartTime, divisionQualifyingMinutes, divisionSetsToWin, divisionStartTime, divisionTiers, tournamentForDivision } from "./divisionFormat";
 import { verifyTeamPin } from "./teamResultAuth";
@@ -750,7 +750,7 @@ export async function submitResultForApproval(input: Pick<ResultInput, "matchId"
   const tournament = await getTournament(match.tournament_id);
   const division = await getDivision(match.tournament_id, match.division_id);
   const sets = normalizeSets(input.sets);
-  const check = validateSets(sets, divisionSetsToWin(division, tournament));
+  const check = validateSets(sets, divisionSetsToWin(division, tournament), match.stage);
   if (!check.ok || !check.winner) throw new Error(check.error ?? "スコアを確認してください。");
 
   const winner = check.winner === "a" ? match.team_a_id : match.team_b_id;
@@ -816,7 +816,7 @@ export async function approvePendingResult(matchId: string, teamId: string, pin:
   const tournament = await getTournament(match.tournament_id);
   const division = await getDivision(match.tournament_id, match.division_id);
   const sets = normalizeSets(match.pending_sets);
-  const check = validateSets(sets, divisionSetsToWin(division, tournament));
+  const check = validatePendingSets(sets, divisionSetsToWin(division, tournament), match.stage);
   if (!check.ok || !check.winner) throw new Error(check.error ?? "承認するスコアが正しくありません。");
   const winner = check.winner === "a" ? match.team_a_id : match.team_b_id;
   if (winner !== match.pending_winner_team_id) throw new Error("承認する勝者とスコアが一致しません。");
@@ -935,7 +935,7 @@ export async function saveResult(input: ResultInput): Promise<Match> {
   }
 
   const sets = normalizeSets(input.sets);
-  const check = validateSets(sets, divisionSetsToWin(division, tournament));
+  const check = validateSets(sets, divisionSetsToWin(division, tournament), match.stage);
   if (!check.ok || !check.winner) throw new Error(check.error ?? "スコアを確認してください。");
 
   const winner = check.winner === "a" ? match.team_a_id : match.team_b_id;
