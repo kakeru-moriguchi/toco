@@ -106,7 +106,7 @@ export type Tournament = {
   league_count: number;
   teams_per_league: number;
   point_target: number;
-  /** 試合形式。1 = 1セットのみ、2 = 3ゲームすべて実施、3 = 5セット中3セット先取 */
+  /** 試合形式。1 = 1セットのみ、2 = リーグは3ゲームすべて・トーナメントは2セット先取、3 = 5セット中3セット先取 */
   sets_to_win: number;
   start_time: string;
   minutes_per_match: number;

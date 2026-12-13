@@ -29,7 +29,8 @@ export function ResultEditor({
 }) {
   const need = Math.max(1, setsToWin);
   const limit = maxSets(need);
-  const fixedGames = playsAllGames(need);
+  const fixedGames = playsAllGames(need, match.stage);
+  const labels = fixedGames ? gameLabels : [];
   const ready = Boolean(match.team_a_id && match.team_b_id);
 
   const [inputs, setInputs] = useState<{ a: string; b: string }[]>(() => {
@@ -46,7 +47,7 @@ export function ResultEditor({
         .map((s) => ({ a: Number(s.a || 0), b: Number(s.b || 0) })),
     [inputs]
   );
-  const check = useMemo(() => validateSets(sets, need), [sets, need]);
+  const check = useMemo(() => validateSets(sets, need, match.stage), [sets, need, match.stage]);
   const clean = (s: string) => s.replace(/[^0-9]/g, "").slice(0, 2);
 
   return (
@@ -61,12 +62,12 @@ export function ResultEditor({
       {inputs.map((v, i) => (
         <div key={i} className="flex items-center gap-2">
           <span className="w-28 shrink-0 text-xs font-bold leading-tight text-court-800">
-            {need === 1 ? "スコア" : gameLabels[i] || `第${i + 1}${fixedGames ? "G" : ""}`}
+            {need === 1 ? "スコア" : labels[i] || `第${i + 1}${fixedGames ? "G" : "セット"}`}
           </span>
           <input
             className="field h-11 flex-1 text-center text-lg font-black tabular-nums"
             inputMode="numeric"
-            aria-label={`${teamA} ${gameLabels[i] || `第${i + 1}${fixedGames ? "ゲーム" : "セット"}`}の得点`}
+            aria-label={`${teamA} ${labels[i] || `第${i + 1}${fixedGames ? "ゲーム" : "セット"}`}の得点`}
             value={v.a}
             disabled={!ready}
             onChange={(e) =>
@@ -77,7 +78,7 @@ export function ResultEditor({
           <input
             className="field h-11 flex-1 text-center text-lg font-black tabular-nums"
             inputMode="numeric"
-            aria-label={`${teamB} ${gameLabels[i] || `第${i + 1}${fixedGames ? "ゲーム" : "セット"}`}の得点`}
+            aria-label={`${teamB} ${labels[i] || `第${i + 1}${fixedGames ? "ゲーム" : "セット"}`}の得点`}
             value={v.b}
             disabled={!ready}
             onChange={(e) =>
@@ -93,6 +94,11 @@ export function ResultEditor({
       {ready && fixedGames && (
         <p className="rounded-lg bg-court-50 px-2 py-1.5 text-xs font-bold text-court-800">
           得失点集計のため、勝敗が決まっても第3ゲームまで入力してください。
+        </p>
+      )}
+      {ready && !fixedGames && need === 2 && (
+        <p className="rounded-lg bg-court-50 px-2 py-1.5 text-xs font-bold text-court-800">
+          2セット先取です。2-0の場合、第3セットは空欄にしてください。
         </p>
       )}
       {ready && need > 1 && check.setsWon.a + check.setsWon.b > 0 && (

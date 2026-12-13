@@ -5,7 +5,7 @@ import type { Match, SetScore, Tournament } from "./types";
  * ------------------------------------------------------------
  * 「何セット先取か」は大会設定（tournaments.sets_to_win）で決まる。
  *   1 … 1セットのみ（従来どおり）
- *   2 … 3ゲームすべて実施（2ゲーム以上取った側が勝者）
+ *   2 … リーグは3ゲームすべて実施、トーナメントは2セット先取
  *   3 … 5セット中3セット先取
  *
  * 勝敗は「取ったセット数」で決まり、
@@ -18,9 +18,9 @@ export function maxSets(setsToWin: number): number {
   return Math.max(1, setsToWin) * 2 - 1;
 }
 
-/** 3ゲーム制は得失点集計のため、2勝後も第3ゲームまで必ず行う。 */
-export function playsAllGames(setsToWin: number): boolean {
-  return Math.max(1, setsToWin) === 2;
+/** リーグの3ゲーム制のみ全ゲーム実施。決勝トーナメントは先取制で決着する。 */
+export function playsAllGames(setsToWin: number, stage?: Match["stage"]): boolean {
+  return Math.max(1, setsToWin) === 2 && stage !== "bracket";
 }
 
 /** DBから来た値を安全な SetScore[] に整える */
@@ -80,10 +80,10 @@ export type SetsValidation = {
  * 入力されたセットスコアが試合結果として成立しているか確認する。
  * 空のセット（両方未入力）は「まだやっていないセット」として無視する。
  */
-export function validateSets(sets: SetScore[], setsToWin: number): SetsValidation {
+export function validateSets(sets: SetScore[], setsToWin: number, stage?: Match["stage"]): SetsValidation {
   const need = Math.max(1, setsToWin);
   const limit = maxSets(need);
-  const fixedGames = playsAllGames(need);
+  const fixedGames = playsAllGames(need, stage);
   const empty = { winner: null, setsWon: { a: 0, b: 0 }, totalPoints: { a: 0, b: 0 } };
 
   if (sets.length === 0) {
@@ -138,6 +138,15 @@ export function validateSets(sets: SetScore[], setsToWin: number): SetsValidatio
   }
 
   return { ok: true, winner: a > b ? "a" : "b", setsWon: won, totalPoints: points };
+}
+
+/** 保存済みの承認待ち結果専用。旧ルールで送信された3ゲームの結果も承認可能にする。 */
+export function validatePendingSets(sets: SetScore[], setsToWin: number, stage: Match["stage"]): SetsValidation {
+  const current = validateSets(sets, setsToWin, stage);
+  if (!current.ok && stage === "bracket" && setsToWin === 2 && sets.length === 3) {
+    return validateSets(sets, setsToWin, "league");
+  }
+  return current;
 }
 
 /** 「2 - 1」「11 - 7」のような見出し用スコア */
