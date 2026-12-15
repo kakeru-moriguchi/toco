@@ -4,20 +4,32 @@ import fontkit from '@pdf-lib/fontkit';
 import { PDFDocument, PageSizes, rgb } from 'pdf-lib';
 import type { TournamentState } from './types';
 import { formatDate } from './view';
-import { schedulePdfModel, scheduleTime } from './schedulePdfModel';
+import { schedulePdfModel, scheduleTime, tournamentSchedulePdfModel } from './schedulePdfModel';
+import { drawScheduleOverview } from './scheduleOverviewPdf';
 
 let fontBytes: Promise<Buffer> | undefined;
 const ink = rgb(0.15, 0.21, 0.27), orange = rgb(0.97, 0.55, 0.28), pale = rgb(0.98, 0.96, 0.94), grid = rgb(0.83, 0.83, 0.82);
 
 /** 日本語フォントを埋め込む。実行時の外部サービス・ブラウザ印刷には依存しない。 */
-export async function createSchedulePdf(state: TournamentState, now = new Date()): Promise<Uint8Array> {
-  const model = schedulePdfModel(state);
+export async function createSchedulePdf(input: TournamentState | TournamentState[], now = new Date()): Promise<Uint8Array> {
+  const overall = Array.isArray(input);
+  const states = overall ? input : [input];
+  if (!states.length) throw new Error('対象の部門がありません。');
+  const state = states[0];
+  const scope = overall ? '大会全体 / 全部門' : `${state.division.name} / 部門別進行表`;
+  const model = overall ? tournamentSchedulePdfModel(states) : schedulePdfModel(state);
   if (!model.entries.length) throw new Error('試合がありません。先に対戦カードを作成してください。');
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
   fontBytes ??= readFile(path.join(process.cwd(), 'assets/fonts/MPLUS1p-Regular.ttf')).catch(e => { fontBytes = undefined; throw e; });
   // 部分埋め込みでは日本語の一部が描画されないため、フォント全体を埋め込む。
   const font = await doc.embedFont(await fontBytes);
+  if (overall) {
+    drawScheduleOverview(doc, font, states.filter(s => s.division.is_active), tournamentSchedulePdfModel(states), now);
+    doc.setTitle(`${state.tournament.name} / 全体 進行表`);
+    doc.setCreator('TOCO');
+    return doc.save();
+  }
   const supported = new Set(font.getCharacterSet());
   // eslint-disable-next-line no-control-regex -- PDFのテキスト命令には制御文字を渡さない。
   const clean = (text: string) => text.replace(/[\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -42,7 +54,8 @@ export async function createSchedulePdf(state: TournamentState, now = new Date()
     y = height - 22;
     text('TOCO / SCHEDULE', margin, y, 9); y -= 20;
     for (const line of wrap(state.tournament.name, tableWidth, 17)) { text(line, margin, y, 17); y -= 23; }
-    for (const line of wrap(`${state.division.name} / 部門別進行表`, tableWidth, 13)) { text(line, margin, y, 13); y -= 19; }
+    for (const line of wrap(scope, tableWidth, 13)) { text(line, margin, y, 13); y -= 19; }
+    if (overall) for (const line of wrap(states.filter(s => s.division.is_active).map(s => s.division.name).join(' / '), tableWidth, 9)) { text(line, margin, y); y -= 12; }
     for (const line of wrap([formatDate(state.tournament.event_date?.slice(0, 10) ?? null), state.tournament.venue].filter(Boolean).join(' / '), tableWidth, 9)) { text(line, margin, y); y -= 12; }
     text(`全${model.entries.length}試合 / 予選・決勝・コンソレーション / 保存済みの予定`, margin, y); y -= 18;
     for (const line of wrap(section, tableWidth, 10)) { text(line, margin, y, 10); y -= 15; }
@@ -101,7 +114,7 @@ export async function createSchedulePdf(state: TournamentState, now = new Date()
   doc.getPages().forEach((p, i, pages) => {
     p.drawText(`生成 ${timestamp} JST / ${i + 1} / ${pages.length}ページ`, { x: margin, y: 21, font, size: 8, color: ink });
   });
-  doc.setTitle(`${state.tournament.name} / ${state.division.name} 進行表`);
+  doc.setTitle(`${state.tournament.name} / ${overall ? '全体' : state.division.name} 進行表`);
   doc.setCreator('TOCO');
   return doc.save();
 }

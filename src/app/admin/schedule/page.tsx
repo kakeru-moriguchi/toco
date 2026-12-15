@@ -34,7 +34,7 @@ export default function AdminSchedulePage() {
     if (!state || Object.keys(drafts).length) return;
     setGeneratingPdf(true);
     try {
-      const response = await fetch(`/api/admin/schedule/pdf?${new URLSearchParams({ tournament_id: state.tournament.id, division_id: state.division.id })}`, { cache: 'no-store' });
+      const response = await fetch(`/api/admin/schedule/pdf?${new URLSearchParams({ tournament_id: state.tournament.id })}`, { cache: 'no-store' });
       if (!response.ok) {
         const json = await response.json().catch(() => ({}));
         throw new Error(json.error ?? 'PDFを生成できませんでした。もう一度お試しください。');
@@ -42,7 +42,7 @@ export default function AdminSchedulePage() {
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement('a');
       link.href = url;
-      link.download = schedulePdfFilename(state.tournament.name, state.division.name);
+      link.download = schedulePdfFilename(state.tournament.name);
       document.body.appendChild(link); link.click(); link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
       notify('進行表PDFを生成しました');
@@ -165,15 +165,14 @@ export default function AdminSchedulePage() {
       {state && (
         <div className="space-y-4">
           <section className="card space-y-3 p-4">
-            <h2 className="text-sm font-black text-court-800">部門別の進行表PDF</h2>
+            <h2 className="text-sm font-black text-court-800">大会全体の進行表PDF</h2>
             <p className="text-xs leading-relaxed text-ink-600">
-              {state.division.name}の全試合を、時間とコートの一覧にまとめます。予選・決勝ラウンド・コンソレーションを含み、コートの絞り込みに関係なく出力します。
+              {state.tournament.name}の有効な全部門を、A3横・最大8コートの全体表にまとめます。左列は進行順の連番で、部門・リーグを色分けし、予選・決勝ラウンド・コンソレーションを出力します。現在選択中の部門やコートの絞り込みには影響されません。文字量に応じて続きのページが追加されます。
             </p>
-            <button className="btn-primary w-full sm:w-auto" disabled={busy || generatingPdf || allMatches.length === 0 || Object.keys(drafts).length > 0} onClick={downloadPdf}>
-              {generatingPdf ? 'PDFを生成中…' : 'この部門の進行表PDFを生成'}
+            <button className="btn-primary w-full sm:w-auto" disabled={busy || generatingPdf || Object.keys(drafts).length > 0} onClick={downloadPdf}>
+              {generatingPdf ? 'PDFを生成中…' : '大会全体の進行表PDFを生成'}
             </button>
             {Object.keys(drafts).length > 0 && <p className="text-xs font-bold text-ink-600">未保存の変更があります。保存してからPDFを生成してください。</p>}
-            {allMatches.length === 0 && <p className="text-xs text-ink-500">対戦カードを作成するとPDFを生成できます。</p>}
           </section>
           <section className="card space-y-3 p-4">
             <h2 className="text-sm font-black text-court-800">時間とコートの自動割り当て</h2>
