@@ -5,6 +5,7 @@ import { PDFDocument, PageSizes, rgb } from 'pdf-lib';
 import type { TournamentState } from './types';
 import { formatDate } from './view';
 import { schedulePdfModel, scheduleTime, tournamentSchedulePdfModel } from './schedulePdfModel';
+import { drawScheduleOverview } from './scheduleOverviewPdf';
 
 let fontBytes: Promise<Buffer> | undefined;
 const ink = rgb(0.15, 0.21, 0.27), orange = rgb(0.97, 0.55, 0.28), pale = rgb(0.98, 0.96, 0.94), grid = rgb(0.83, 0.83, 0.82);
@@ -23,6 +24,12 @@ export async function createSchedulePdf(input: TournamentState | TournamentState
   fontBytes ??= readFile(path.join(process.cwd(), 'assets/fonts/MPLUS1p-Regular.ttf')).catch(e => { fontBytes = undefined; throw e; });
   // 部分埋め込みでは日本語の一部が描画されないため、フォント全体を埋め込む。
   const font = await doc.embedFont(await fontBytes);
+  if (overall) {
+    drawScheduleOverview(doc, font, states.filter(s => s.division.is_active), tournamentSchedulePdfModel(states), now);
+    doc.setTitle(`${state.tournament.name} / 全体 進行表`);
+    doc.setCreator('TOCO');
+    return doc.save();
+  }
   const supported = new Set(font.getCharacterSet());
   // eslint-disable-next-line no-control-regex -- PDFのテキスト命令には制御文字を渡さない。
   const clean = (text: string) => text.replace(/[\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim();

@@ -167,7 +167,7 @@ export default function AdminSchedulePage() {
           <section className="card space-y-3 p-4">
             <h2 className="text-sm font-black text-court-800">大会全体の進行表PDF</h2>
             <p className="text-xs leading-relaxed text-ink-600">
-              {state.tournament.name}の有効な全部門を、1つの時間・コート表にまとめます。各試合に部門名を表示し、予選・決勝ラウンド・コンソレーションを含めて出力します。現在選択中の部門やコートの絞り込みには影響されません。
+              {state.tournament.name}の有効な全部門を、A3横・最大8コートの全体表にまとめます。左列は進行順の連番で、部門・リーグを色分けし、予選・決勝ラウンド・コンソレーションを出力します。現在選択中の部門やコートの絞り込みには影響されません。文字量に応じて続きのページが追加されます。
             </p>
             <button className="btn-primary w-full sm:w-auto" disabled={busy || generatingPdf || Object.keys(drafts).length > 0} onClick={downloadPdf}>
               {generatingPdf ? 'PDFを生成中…' : '大会全体の進行表PDFを生成'}
