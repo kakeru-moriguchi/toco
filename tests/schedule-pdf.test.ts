@@ -4,10 +4,11 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { PDFDocument } from 'pdf-lib';
 import { NextRequest } from 'next/server';
 import { rehearsalDb } from './helpers/rehearsalDb';
-import { schedulePdfModel, schedulePdfFilename, scheduleTime } from '../src/lib/schedulePdfModel';
+import { schedulePdfModel, schedulePdfFilename, scheduleTime, tournamentSchedulePdfModel } from '../src/lib/schedulePdfModel';
 import { createSchedulePdf } from '../src/lib/schedulePdf';
+import type { TournamentState } from '../src/lib/types';
 
-test('division schedule PDFs keep every match, use court/time order, include breaks and preserve scope and authentication', async () => {
+test('tournament-wide schedule PDFs combine divisions and preserve court/time order, breaks, scope and authentication', async () => {
   const local = await rehearsalDb();
   const previous = { url: process.env.NEXT_PUBLIC_SUPABASE_URL, key: process.env.SUPABASE_SERVICE_ROLE_KEY, secret: process.env.ADMIN_SESSION_SECRET };
   process.env.NEXT_PUBLIC_SUPABASE_URL = local.url;
@@ -19,6 +20,7 @@ test('division schedule PDFs keep every match, use court/time order, include bre
     const { GET } = await import('../src/app/api/admin/schedule/pdf/route');
     const { rows: [t] } = await local.db.query<{ id: string }>(`insert into tournaments(name,event_date,venue,courts,schedule_blocks) values('TOCO PDF検証大会','2026-12-20','清武体育館',array['1','2','3','4','5','6','7','8'],'[{"label":"レクリエーション","start_time":"13:00","end_time":"13:30"}]') returning id`);
     const token = await createSessionToken();
+    const states: TournamentState[] = [];
     const request = (d: string, auth = true) => new NextRequest(`http://127.0.0.1/api/admin/schedule/pdf?tournament_id=${t.id}&division_id=${d}`, { headers: auth ? { Cookie: `rb_admin=${token}` } : {} });
     for (const [index, spec] of [{ name: '初中級部門', leagues: 4 }, { name: '中上級部門', leagues: 2 }, { name: '50歳以上', leagues: 1 }].entries()) {
       const { rows: [d] } = await local.db.query<{ id: string }>('insert into divisions(tournament_id,name,league_count) values($1,$2,$3) returning id', [t.id, spec.name, spec.leagues]);
@@ -30,6 +32,7 @@ test('division schedule PDFs keep every match, use court/time order, include bre
         await local.db.query('update matches set is_consolation=true where division_id=$1 and match_no=81', [d.id]);
       }
       const state = await getState(t.id, d.id);
+      states.push(state);
       // 未設定・同一枠の複数試合・別部門混入・取り消し済みをモデルでも追試する。
       state.matches[0].scheduled_at = '';
       const original = JSON.stringify(state);
@@ -59,9 +62,26 @@ test('division schedule PDFs keep every match, use court/time order, include bre
       assert.match(response.headers.get('Content-Disposition')!, /filename\*=UTF-8''/);
       assert.match(response.headers.get('Cache-Control')!, /no-store/);
       assert.ok((await response.arrayBuffer()).byteLength > 1000);
-      assert.equal((await GET(request('00000000-0000-0000-0000-000000000001'))).status, 404);
+      // 部門の指定・選択状態によらず大会全体を出力する。
+      const regardlessOfSelection = await GET(request('00000000-0000-0000-0000-000000000001'));
+      assert.equal(regardlessOfSelection.status, 200);
+      assert.match(regardlessOfSelection.headers.get('Content-Disposition')!, /%E5%85%A8%E4%BD%93/);
       assert.deepEqual(await local.db.query('select id,court,scheduled_at,sets,approval_status from matches order by id'), before);
     }
+    const all = tournamentSchedulePdfModel(states);
+    assert.equal(all.entries.length, 74);
+    assert.equal(all.scheduled.length + all.unassigned.length, 74);
+    assert.equal(all.blocks.length, 1);
+    for (const state of states) assert.ok(all.entries.some(e => e.divisionId === state.division.id && e.lines[0].includes(`【${state.division.name}】`)));
+    for (const time of all.times) assert.equal(all.scheduled.filter(e => e.start === time).length, states.flatMap(s => schedulePdfModel(s).scheduled).filter(e => e.start === time).length);
+    const disabled = { ...states[0], division: { ...states[0].division, id: 'disabled', is_active: false } };
+    assert.equal(tournamentSchedulePdfModel([...states, disabled]).entries.length, 74);
+    assert.throws(() => tournamentSchedulePdfModel([states[0], { ...states[1], tournament: { ...states[1].tournament, id: 'other' } }]), /別大会/);
+    assert.throws(() => tournamentSchedulePdfModel([states[0], states[0]]), /重複/);
+    const allPdf = await createSchedulePdf(states, new Date('2026-12-15T03:00:00Z'));
+    assert.match((await PDFDocument.load(allPdf)).getTitle()!, /全体/);
+    if (process.env.WRITE_SCHEDULE_SAMPLES === '1') await writeFile('tmp/pdfs/schedule-overall.pdf', allPdf);
+    assert.equal((await GET(new NextRequest(`http://127.0.0.1/api/admin/schedule/pdf?tournament_id=invalid`, { headers: { Cookie: `rb_admin=${token}` } }))).status, 400);
     assert.equal(scheduleTime('9:00'), scheduleTime('09:00'));
     assert.equal(scheduleTime('09:75'), null);
     assert.equal(scheduleTime('unknown'), null);
