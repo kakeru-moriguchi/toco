@@ -1,0 +1,37 @@
+import { divisionFinalsMinutes, divisionQualifyingMinutes } from './divisionFormat';
+import { matchGroupName, sideName } from './view';
+import type { TournamentState } from './types';
+
+export function scheduleTime(value: string): number | null {
+  const parts = /^(\d{1,2}):([0-5]\d)$/.exec(value.trim());
+  return parts && Number(parts[1]) < 24 ? Number(parts[1]) * 60 + Number(parts[2]) : null;
+}
+function clock(value: number): string {
+  return `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`;
+}
+export function schedulePdfFilename(tournament: string, division: string): string {
+  // eslint-disable-next-line no-control-regex -- ファイル名への制御文字混入を防ぐ。
+  return `進行表_${tournament}_${division}`.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 120) + '.pdf';
+}
+
+/** PDFのための読み取り専用モデル。別大会・別部門や取り消し済み敗者戦は混ぜない。 */
+export function schedulePdfModel(state: TournamentState) {
+  const matches = state.matches.filter(m => m.tournament_id === state.tournament.id && m.division_id === state.division.id && !m.consolation_void);
+  const scoped = { ...state, matches,
+    teams: state.teams.filter(t => t.tournament_id === state.tournament.id && t.division_id === state.division.id),
+    leagues: state.leagues.filter(l => l.tournament_id === state.tournament.id && l.division_id === state.division.id) };
+  const entries = matches.map(m => {
+    const start = scheduleTime(m.scheduled_at);
+    const duration = m.duration_minutes ?? (m.stage === 'league' && !m.tier_key ? divisionQualifyingMinutes(state.division, state.tournament) : divisionFinalsMinutes(state.division, state.tournament));
+    return { id: m.id, start, court: m.court.trim(), number: m.match_no,
+      lines: [`第${m.match_no}試合 / ${matchGroupName(m, scoped)}`,
+        start === null ? `時刻：${m.scheduled_at || '未設定'}` : `${clock(start)} - ${clock(start + duration)}（${duration}分）`,
+        sideName(m, 'a', scoped.teams), 'vs', sideName(m, 'b', scoped.teams)] };
+  }).sort((a, b) => (a.start ?? Infinity) - (b.start ?? Infinity) || a.number - b.number);
+  const scheduled = entries.filter(e => e.start !== null && e.court);
+  const unassigned = entries.filter(e => e.start === null || !e.court);
+  const courts = [...new Set(scheduled.map(e => e.court))].sort((a, b) => a.localeCompare(b, 'ja', { numeric: true }));
+  const times = [...new Set(scheduled.map(e => e.start!))].sort((a, b) => a - b);
+  const blocks = state.tournament.schedule_blocks.filter(b => scheduleTime(b.start_time) !== null && scheduleTime(b.end_time) !== null);
+  return { entries, scheduled, unassigned, courts, times, blocks, clock };
+}
